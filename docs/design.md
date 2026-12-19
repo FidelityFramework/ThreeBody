@@ -2,12 +2,21 @@
 
 ## Overview
 
-Gravitational simulation demonstrating heterogeneous compute across four processor
-architectures from a single Clef codebase. The name evokes the popular Liu Cixin
-novels and Netflix series while the actual simulation handles hundreds of thousands
-of bodies with physics that naturally decomposes into distance regimes.
+ThreeBody's core experiment asks how much posit/quire arithmetic improves useful
+precision and live numerical reversal in a chaotic gravitational simulation.
+The first target is three bodies, a fixed timestep, independent reference and
+control runs, and reversal by recomputation without a stored trajectory tape.
+This document describes the planned heterogeneous extension: four processor
+architectures from one Clef codebase, eventually scaling to large body counts.
+`src/` is still a placeholder; the numerical advantage and the complete target
+pipeline remain to be demonstrated.
 
 ## Four-Way Decomposition
+
+The fractions below are early workload estimates, not measurements or selection
+rules. The initial three-body comparison evaluates every pair directly. The
+[FMM extension](fmm-regime-mapping.md) still needs its force model reconciled with
+that experiment before the two can be called one kernel.
 
 | Regime | Fraction | Precision | Parallelism | Processor |
 |--------|----------|-----------|-------------|-----------|
@@ -24,27 +33,27 @@ Trained neural surrogate approximating Barnes-Hut tree for distant body groups.
 Streaming, sustained, low-power inference.
 
 ### FPGA: Close Encounters with B-Posit Arithmetic
-The force law is the true `G·m₁·m₂/(r₁−r₂)²`. Near the close-encounter singularity,
-the subtraction `r₁−r₂` of nearly-equal large coordinates is where IEEE FP64 loses
-significance, and exact accumulation does not. B-posit arithmetic (eS=5) with a
-fixed 800-bit quire (a vector of 25 32-bit integers, independent of precision) provides lossless accumulation of the pairwise-force
-dot products — the mechanism that survives an FP64+Kahan control exactly at the
-`qᵢ−qⱼ` and `1/r²` sites where Kahan cannot reach.
+The Newtonian force magnitude is `G·m₁·m₂/r²`, with `r = |qᵢ−qⱼ|`.
+Close encounters amplify errors in represented coordinates and force evaluation.
+The intended bounded format is bposit32, eS=5/rS=6, with an 800-bit quire
+(25 × 32-bit words). It can accumulate products exactly when each product and
+every partial sum fit the selected layout. Coordinate subtraction, reciprocal,
+square root, integration updates, and final rounding retain their own errors.
+The quire cannot recover digits lost before accumulation. FP64 + Kahan and an
+independent reference distinguish these sources and establish any measured gain.
 
-**The singularity is carried, not smoothed.** Because the force kernel has no nonzero
-lower bound on `r` in dataflow, intrinsic (Tier-1) representation selection cannot
-bound it and *correctly falls through* — and the demo's contract is that this
-fall-through is **loud**: Composer emits an unobservable-range diagnostic rather than
-ever fabricating a floor. The honest substitute for a fabricated floor is a
-*domain-of-validity* bound — a minimum-approach `r ≥ r_min` invariant supplied by a
-range law or companion attribute, never a hard-coded constant — which bounds the
-*domain* without deforming the *law*. The close-encounter node is then sealed
-(Tier-3) to b-posit32+quire at the force site. This sealed, domain-bounded singular
-node is *why* the close-encounter regime binds to the exact-arithmetic target: the
-regime routing in the table above is a consequence of this node's structure, not an
-arbitrary assignment. (On the deliberate refusal to add a softening term to the
-denominator, and why that refusal is the rigorous celestial-mechanics position
-rather than a contrarian one, see [`no-softening-treatment.md`](no-softening-treatment.md).)
+**The singularity is carried, not smoothed.** The point-mass experiment keeps the
+unsoftened law. A minimum-approach condition `r ≥ r_min` must be justified for its
+declared domain, or an explicit runtime guard must stop an excursion outside it;
+the condition does not enter the force denominator. Regularization is a separate
+numerical-method choice still to settle. Current numeric selection permits a
+representation declaration at a platform boundary, subject to range coverage;
+it supplies no source-level `seal` that waives missing bounds. Unresolved
+dimensioned ranges and quire-adequacy obligations must be diagnosed before
+commitment. These checks support a trustworthy arithmetic comparison; they are
+not the numerical result themselves. See
+[`no-softening-treatment.md`](no-softening-treatment.md) and the current
+[Clef numeric representation rules](https://clef-lang.com/spec/draft/06-types/#6220-rules).
 
 ### CPU: Orchestration
 Simulation loop, timestep integration, regime classification, tree construction,
@@ -52,7 +61,8 @@ visualization dispatch.
 
 ## Actor Topology
 
-Each processor's workload is an Olivier actor, supervised by Prospero:
+The planned topology gives each processor's workload an Olivier actor, supervised
+by Prospero:
 
 ```
 Prospero (Supervisor -- OneForOne restart strategy)
@@ -63,8 +73,10 @@ Prospero (Supervisor -- OneForOne restart strategy)
 +-- Telemetry         actor  ->  hardware counter collection + display
 ```
 
-Fault tolerance: FPGA link loss -> actor dies -> Prospero restarts on
-reconnection. Simulation degrades gracefully, then recovers automatically.
+The intended recovery path is FPGA link loss -> actor failure -> restart on
+reconnection. An arithmetic comparison must stop or label any changed execution
+path: silent fallback, changed reduction order, or a different routing decision
+could invalidate its reversal and accuracy controls.
 
 ## Dimensional Types
 
@@ -95,10 +107,12 @@ to native by Composer:
 ## Hardware
 
 - ASUS ROG Z13 Flow: Strix Halo (Zen 5 + RDNA 3.5 + XDNA 2), 64GB unified LPDDR5X
-- Digilent Arty A7-100T: USB sidecar for b-posit pipeline
+- Digilent Arty A7-100T: raw Layer 2 Ethernet sidecar for the b-posit pipeline; USB for programming and console
 - Arch Linux (Omarchy), kernel 6.18+
 
 ## Compilation Targets
+
+Intended lowering paths, not an implemented end-to-end ThreeBody build:
 
 ```
 Alex emits MLIR ->
@@ -112,5 +126,5 @@ Alex emits MLIR ->
 
 - **Composer**: Compiler (Alex middle-end, MLIR backends)
 - **Fidelity.Platform**: Display, Console, Compute, Perf subsystems
-- **BAREWire**: IPC/memory/wire protocol connecting actors and the FPGA sidecar
+- **BAREWire**: IPC/memory/wire data-contract glue connecting actors and the FPGA sidecar
 - **Warhol**: Three-target predecessor (CPU/GPU/NPU, no FPGA)

@@ -43,8 +43,9 @@ rigorous tradition already does. What is being proposed here is to also move the
 
 Time reversal is likewise unremarkable: Newton's equations are symmetric under
 `t → −t` with `v → −v`, and symplectic integrators (leapfrog / Störmer–Verlet)
-preserve that structurally rather than approximately. Backward integration is the
-same integrator with a sign flipped. "Fractional" indexing into a trajectory is
+can preserve that symmetry as mathematical maps at fixed step size. Finite
+arithmetic and the complete execution schedule need separate checks. The initial
+demo flips momenta and reapplies the same forward map; it does not replay a tape. "Fractional" indexing into a trajectory is
 **dense output** — standard integrator machinery for evaluating between steps.
 
 ## 3. The correction that decides it: cache maps, not paths
@@ -67,7 +68,7 @@ That has the right cost profile for idle-time work: **expensive to build, cheap 
 evaluate.** At use time you evaluate a polynomial instead of integrating.
 
 It also composes with the framework's thesis in a way a cached path never could.
-The map's validity region is a **certified enclosure** — "this map holds for
+The proposed map must carry a **certified enclosure** of its validity region — "this map holds for
 entry states within this box, to this error bound." An entry state outside the
 box is a loud condition, not a silently wrong answer.
 
@@ -90,53 +91,48 @@ infinitesimally separated *true* trajectories diverge. It is set by the masses,
 the configuration, the energy. No arithmetic changes it. Exact computation does
 not slow chaos.
 
-**Precision buys horizon logarithmically.** With injected error `Δ₀` and tolerance
-`ε`:
+**Reduced error can buy a longer useful horizon.** An illustrative early
+exponential-growth model, with an initial perturbation `Δ₀`, tolerance `ε`, and
+an approximately applicable growth rate `λ`, gives:
 
 ```text
 Δ(t) ≈ Δ₀ · e^(λt)        ⟹        t_useful ≈ (1/λ) · ln(ε / Δ₀)
 ```
 
-Halving `Δ₀` buys `(1/λ)·ln 2`. Concretely, if λ⁻¹ is of order a crossing time,
-float64 at ~10⁻¹⁶ affords roughly 36 e-foldings — about 36 crossing times of
-usable prediction. Reaching ~10⁻³² affords about 73. **Doubling the precision
-roughly doubles the horizon.** Real, useful, and linear in *digits* — not a
-change to λ.
+This explains why reducing the error seed can delay a threshold crossing without
+changing `λ`. It is not a certified expiry time: rounding and truncation continue
+to enter, their amplification varies along the trajectory, and representational
+machine precision is not the initial trajectory error by itself.
 
-**The quire does something better than precision.** Near a close encounter the
-dominant error is not representation width but catastrophic cancellation in
-`r₁ − r₂` together with rounding accumulated across the force summation.
-Ordinary summation error grows like √N to N times machine epsilon; a quire makes
-the accumulation **exact** until a single final rounding. That is not a smaller
-`Δ₀` — it is an error *mechanism removed*, and it is removed precisely in list U,
-where many contributions and sharp cancellation coincide.
+**The quire removes one error mechanism.** Exact accumulation of represented
+products requires each product and every partial sum to fit the finite quire.
+Within those conditions, no rounding is injected by the intermediate sums. This
+can reduce the numerical error that dynamics subsequently amplify. It does not
+recover coordinate information lost before `qᵢ−qⱼ`, make force evaluation or
+integration exact, or eliminate all numerical divergence “above λ.” There is no
+universal “λ floor” for an observed error curve with continuously injected error.
 
-**Where the intuition is right.** A float64 simulation near a close encounter
-frequently diverges *faster than the true λ*, because cancellation injects error
-continuously rather than once. That excess is numerical, not physical, and better
-arithmetic removes it. So the **observed** horizon can extend substantially, and
-near-singular regimes are exactly where the gap is widest. Stated precisely:
+**The useful claim is empirical.** Compare forward-reference error and reversal
+residual for matched arithmetic controls near close encounters. The aim is a
+longer useful numerical/reversal horizon, or a more distant useful Lyapunov break
+point at a declared tolerance. Whether b-posit + quire achieves it, and how much,
+are results the core three-body demonstration is intended to establish.
 
-> Arithmetic can eliminate divergence **above** λ. It cannot go **below** λ.
-> λ is the floor, and the floor is physics.
+**Scheduling requires a separate validity argument.** A validated enclosure can
+certify a cached map over a specified input domain and error tolerance, provided
+its construction includes all model, truncation, and arithmetic errors. Check the
+actual entry state against that domain and reject reuse when the contract fails.
+A wide enclosure means the certificate is no longer useful; it does not identify
+an exact physical expiry time. Outward rounding and validated propagation are
+still unbuilt here, as discussed in
+[the runtime-interval note](interval-as-runtime-representation.md).
 
-**The property that actually makes scheduling work is none of the above.** It is
-that interval enclosures do not extend validity — they **locate its end**. A
-cached map carries an enclosure that widens as it is propagated; when the width
-exceeds tolerance the map has expired, and that is detected rather than assumed.
+### The claim to test
 
-**Every cached map has a checkable expiry date.** That is what makes banking
-idle-time work safe, and it is the same move as FMM's error bound one level up:
-rigor purchasing the right to skip computation.
-
-### The claim, in the form that survives review
-
-Not *"posits extend the Lyapunov time."*
-
-Rather: **exact accumulation removes the numerical divergence that dominates near
-encounters, and interval bounds tell us precisely how long a precomputed map
-remains valid.** Defensible, stronger for the scheduling argument, and it
-concedes the point a reviewer would otherwise take.
+Better arithmetic may let a map or a direct simulation remain useful longer;
+validated enclosures may make reuse conditions checkable. Neither follows from
+quire width alone. This is a future scheduling extension, distinct from the core
+live reversal, which recomputes without reading cached trajectories.
 
 ## 5. Architectural consequence: cache on the FPGA
 
@@ -157,9 +153,9 @@ Falsifiable conditions, in rough order of how likely each is to kill the idea:
    visible a step or two ahead, there is no idle interval to exploit and the
    scheme is pointless. **Measure the distribution of detection lead times before
    anything else.**
-2. **Lead time must fall inside the Lyapunov horizon.** §4 bounds it: entry-state
-   prediction must remain inside tolerance over the lead interval. Idle time
-   beyond that horizon cannot be banked at any precision.
+2. **Lead time must fall inside the useful prediction horizon.** Entry-state
+   prediction must remain within the map's certified input domain over that
+   interval. The estimate in §4 is motivation, not a validated bound.
 3. **The map must be more compact than the work it replaces.** A Taylor map that
    is larger than the trajectory it encodes buys nothing, and on-chip storage is
    scarce.
@@ -198,12 +194,12 @@ retracted.
 
 - Measure the encounter-detection lead-time distribution in the 2D demo. This is
   condition 1 and it is cheap.
-- Estimate λ⁻¹ for representative configurations; that is the ceiling on bankable
-  lead time.
+- Estimate growth rates for representative configurations and measure error
+  against the independent reference; λ⁻¹ alone does not set bankable lead time.
 - Verify the differential-algebra / Taylor-map literature (§3) before citing it.
 - Compare observed divergence rate under float64 versus b-posit/quire near
-  encounters. This is the measurement that substantiates §4's "excess divergence
-  above λ" claim, and it is a **result the conservation demo produces anyway.**
+  encounters. Report whether the error-tolerance crossing is delayed under the same
+  dynamics. This is one of the core numerical demo's intended measurements.
 
 ## References
 

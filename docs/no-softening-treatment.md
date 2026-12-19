@@ -6,11 +6,9 @@
 > in order to reject it re-centers the discussion on it. This is where `h` is named,
 > argued, and disposed of — so the other docs do not have to.
 >
-> **One-line thesis:** softening (`r² + h²` in the denominator) is a legitimate
-> *physical* modeling choice for *collisionless* N-body systems and the wrong choice
-> for a *point-mass exactness* demonstration — and the honest alternative to it is
-> not "remove `h` and hope" but *regularization*, the way celestial mechanics has
-> handled close encounters for sixty years.
+> Softening can model collisionless N-body systems. This precision experiment
+> keeps the point-mass law and needs either a demonstrated separation bound
+> or a regularized treatment of close encounters.
 
 ---
 
@@ -19,13 +17,14 @@
 The Newtonian pair force has a `1/r²` singularity as two bodies approach:
 
 ```
-F = G·m₁·m₂ / (r₁ − r₂)²          # the true force law
+d = q₂ − q₁
+F₁ = G·m₁·m₂ · d / |d|³         # vector force on body 1; magnitude ∝ 1/r²
 ```
 
-Softening replaces it with a regularized form that stays finite as `r → 0`:
+Plummer softening changes the force so it stays finite as `r → 0`.
 
 ```
-F = G·m₁·m₂ / ((r₁ − r₂)² + h²)   # Plummer softening, h = softening length
+F₁ = G·m₁·m₂ · d / (|d|² + ε²)^(3/2)  # Plummer softening; ε is a length
 ```
 
 This is the **Plummer softening** scheme: particles interact as point masses when
@@ -80,127 +79,98 @@ There is no continuous distribution being sampled, no artificial two-body
 scattering to suppress, no graininess to smooth. The close encounter the demo is
 built around is not a discretization artifact — **it is the physics.** The `1/r²`
 singularity is real, and it is the precise place where the demo's actual subject —
-catastrophic cancellation in `r₁ − r₂` and the arithmetic that survives it — does
-its work.
+sensitivity to coordinate and force-evaluation error — becomes sharp. The
+experiment asks which arithmetic retains useful accuracy there.
 
 So softening here does two unacceptable things:
 
-1. **It changes the problem.** `G·m₁·m₂/((r₁−r₂)² + h²)` is a *different force law*
-   from `G·m₁·m₂/(r₁−r₂)²`. A simulation of the softened law is solving a different
-   set of equations and cannot be reported as a result about gravity. Whatever
+1. **It changes this problem.** The softened force above differs from the
+   unsoftened point-mass force. It describes a different gravitational model,
+   so its result is not an arithmetic comparison for the same point-mass equations. Whatever
    conservation behavior it shows is conservation of the *softened* dynamics.
-2. **It hides the very effect being measured.** The demo exists to show where IEEE
-   floating point loses significance and exact (b-posit + quire) accumulation does
-   not — and that loss happens *at the close encounter*, in the differencing of
-   nearly-equal large coordinates. Soften the encounter and the singularity
-   flattens, the cancellation never gets sharp, and the demo argues against
-   itself: it would be measuring an arithmetic difference at a point where the
-   arithmetic no longer matters.
+2. **It changes the sensitivity being measured.** Smoothing a close encounter
+   changes force magnitudes and derivatives. Keep the unsoftened law in the
+   matched numerical controls so any difference is attributable to the chosen
+   arithmetic and method. A quire can eliminate accumulation rounding under its
+   capacity conditions; it cannot restore coordinate information lost before a
+   nearly cancelling subtraction.
 
-The scope line, stated for the talk: **softening would hide the very cancellation
-we are measuring** — and for a point-mass system there is no collisionless
-justification to invoke it in the first place.
+The scope line for the talk is: **the close-encounter point-mass problem is the
+experiment we want to measure.** Softening is a valid modeling choice elsewhere,
+but it would change this comparison.
 
 ---
 
-## 4. The honest alternative is *regularization*, not "remove `h` and hope"
+## 4. Handling close encounters under the point-mass law
 
-This is the section that defeats the obvious rebuttal — *"you took out softening,
-so your integrator blows up at the singularity; you've just traded one problem for
-a worse one."* The answer is that the rigorous celestial-mechanics tradition has a
-*correct* way to handle the real singularity that is neither softening nor naïve
-integration: **regularization** — a coordinate/time transformation that removes the
-singularity analytically rather than smoothing it away physically.
+Removing softening leaves a real numerical problem. Near an isolated binary
+collision, **regularization** changes coordinates and the independent variable
+so the transformed equations can remain smooth. Away from collision the
+physical trajectory still obeys the Newtonian law.
 
-The canonical instance is the **Kustaanheimo–Stiefel (KS) transformation**, which
-lifts the gravitational two-body problem into four dimensions where it becomes a
-*harmonic oscillator* — turning the close encounter into a smooth, exactly
-integrable arc rather than a numerical cliff
-([KS regularization of the three-body problem, Lega & Guzzo 2024, *Physica D*](https://arxiv.org/abs/2206.07022)).
-KS regularization **reduces the order of the pole at the singularity** and lets a
-close encounter be integrated *stably and accurately with the true force law
-intact* — the singularity is handled by the *mathematics*, not deformed out of the
-*physics*.
+The **Kustaanheimo–Stiefel (KS) transformation** lifts a three-dimensional
+relative position to four coordinates. An isolated bound Kepler pair then
+obeys a harmonic oscillator equation in fictitious time. A third body generally
+perturbs that equation and changes the pair energy. [Funato et al., Eqs. 10–16](https://arxiv.org/pdf/astro-ph/9604025#page=8)
+show exactly where that perturbation enters.
 
-So the corrected treatment is a **two-part** answer, and both parts are citable:
+[Rossi & Guzzo, *Physica D* (2024)](https://arxiv.org/abs/2206.07022)
+regularize encounters with the secondary in the elliptic restricted problem.
+Their study shows how a smooth regularized treatment can coexist with rapid
+growth of perturbations. For the planar problem with three massive bodies,
+[Moeckel & Montgomery](https://arxiv.org/abs/1202.0972) use Levi-Civita
+regularization for binary collisions and treat triple collision separately.
 
-- **Do not deform the force law.** Keep `1/r²`. (Against softening: §3.)
-- **Handle the real singularity correctly.** Either regularize the close encounter
-  (KS, the celestial-mechanics standard) or — the framework's own substitute —
-  bound the *domain of validity* with a non-zero lower bound on `r` (a `r ≥ r_min`
-  annotation that makes the singular regime an *explicit, loud* condition rather
-  than a silently-softened one), and carry the near-singular state honestly through
-  exact accumulation (the quire) and interval enclosure rather than rounding it
-  away. This is the framework's "bound the domain, don't deform the law" position,
-  and it is the principled cousin of regularization: where KS removes the pole by
-  transformation, the framework refuses to *pretend the pole is not there*.
+The first experiment still needs to choose and implement its treatment.
+It can regularize the encounter and account for the map back to physical time.
+Alternatively, a fixed-step experiment can require `r ≥ r_min > 0` throughout
+each step and stop when it cannot establish the bound. A failed check leaves
+the step uncertified. It need not indicate a collision. Report that experiment
+as domain-bounded and reserve the KS claim for a regularized implementation.
+Both approaches still need error estimates for force evaluation and integration,
+quire adequacy checks and evidence for any claimed interval enclosure.
 
-The point for the audience: **the choice is not "softening vs. blow-up."** It is
-"softening (changes the physics) vs. regularization (preserves the physics and
-integrates the real singularity correctly)." The demo is on the side the rigorous
-literature has been on since Kustaanheimo & Stiefel (1965).
+The [study of prediction and reversal](prediction-and-reversal.md) derives a
+sufficient whole-step separation check and a joint constraint for a KS lift.
 
-### 4.1 What this looks like in code
+### 4.1 What this means for the implementation
 
-> **Syntax note.** The representation-seal and range-law forms below are
-> *illustrative of the handling pattern*, not settled Clef. The Tier-3 seal syntax
-> is the project's open critical-path language gap (see `gustafson-synthesis-gaplist.md`);
-> these blocks show the *shape* of the no-softening treatment, with the proposed
-> surface marked. The dimensional types (`float<m>`, `float<N>`) and the actor/quire
-> machinery are the parts that lower today.
-
-First, the thing the demo refuses — softening folds an unphysical constant *into the
-arithmetic*, where the compiler cannot see it as anything but a number:
+The force expression remains unsoftened. In schematic dimensional notation:
 
 ```fsharp
-// REJECTED. The `+ h*h` silently changes the force law. Worse for the compiler:
-// the singularity is now *gone* — the denominator can never reach zero, so the
-// expression is trivially bounded, Tier-1 selection sails through, and nothing on
-// the program graph ever records that a singular regime existed. The physics and
-// the structural fact are both erased at the source.
-let forceSoftened (m1: float<kg>) (m2: float<kg>) (r: Vector3<m>) (h: float<m>) : Vector3<N> =
-    let r2 = Vector3.dot r r + h * h            // <- the lie: r² + h²
-    (G * m1 * m2 / r2) * Vector3.normalize r
-```
-
-The no-softening treatment keeps the true law and handles the real singularity as
-*structure on the graph*, in three parts:
-
-```fsharp
-// 1. The true force law. No `h`. The `r₁ − r₂` subtraction stays exact because the
-//    accumulation runs in the quire; the seal (part 3) is what puts it there.
 let force (m1: float<kg>) (m2: float<kg>) (p1: Vector3<m>) (p2: Vector3<m>) : Vector3<N> =
-    let d  = p1 - p2                            // the cancelling subtraction, carried exactly
-    let r2 = Vector3.dot d d                    // r²  — genuinely → 0 at a close encounter
+    let d = p2 - p1              // represented-coordinate difference; prior error remains
+    let r2 = Vector3.dot d d     // candidate quire reduction, subject to adequacy
     (G * m1 * m2 / r2) * Vector3.normalize d
-
-// 2. The honest substitute for `+h`: bound the DOMAIN, not the law.
-//    `r_min` is a minimum-approach distance supplied by a range law / companion
-//    attribute (never a hard-coded magic constant). It does not enter the
-//    arithmetic — it is a carried invariant the graph certifies and that fires a
-//    LOUD diagnostic if the simulation ever drives `r` below it, instead of a
-//    softening term silently absorbing the violation.
-[<Invariant>]                                   // proposed surface
-let minimumApproach (s: ThreeBodyState) : float<m> =
-    s.PairwiseSeparations |> Seq.min            // must stay ≥ r_min, declared elsewhere
-
-// 3. The Tier-3 seal. Because `force` has no nonzero lower bound on `r` in dataflow,
-//    intrinsic (Tier-1) representation selection CANNOT bound it and falls through —
-//    correctly, and loudly. The developer seals the force site to b-posit32 + quire,
-//    which is what makes the un-softened kernel lower without waiting on the
-//    (research-grade, unbuilt) real interval domain.
-let forceSealed (m1: float<kg>) (m2: float<kg>) (p1: Vector3<m>) (p2: Vector3<m>) : Vector3<N> =
-    seal<posit32, Quire> (force m1 m2 p1 p2)    // proposed seal surface
 ```
 
-What the three parts buy, structurally: the singularity is **not** smoothed out of
-existence, so it survives onto the program graph — as a Tier-1 fall-through that
-fails *loudly* (the compiler says "range unobservable" rather than fabricating a
-floor), as a carried `r ≥ r_min` domain invariant, and as a Tier-3 seal that routes
-the node to exact (b-posit32 + quire) arithmetic. That last fact is *why* the
-close-encounter regime binds to the exact-arithmetic target in the first place — the
-routing is a consequence of the un-softened node's structure, not an arbitrary
-assignment. Softening would have deleted all three before the graph was ever built.
+The quire can make a recognized sum of products exact for its represented inputs,
+subject to exact per-product representation and finite partial-sum coverage.
+Subtraction, normalization, division, final conversion, and integration still need
+numerical analysis. The code is an illustration of the force shape, not evidence
+that the full hardware datapath already lowers.
+
+The implementation needs three explicit contracts:
+
+1. **A justified domain.** Establish the admitted separation range, including a
+   positive minimum separation, from valid premises. If it is enforced at runtime,
+   the guard must stop or report a domain violation before the singular operation.
+   It must not silently insert a floor in the force law.
+2. **A declared boundary representation.** The intended FPGA configuration is
+   bposit32, eS=5/rS=6, with an 800-bit quire. Current numeric selection treats
+   concrete representations as platform/boundary declarations, not source types
+   or `seal<posit32, Quire>` expressions. The declaration must cover the admitted
+   range and preserve the required transfer precision; it cannot waive unknown
+   bounds or supply a conversion.
+3. **Product and partial-sum adequacy.** Every accumulated product and every
+   reachable partial sum must fit the selected finite quire layout. Missing
+   evidence remains a pending obligation until commitment, where it must be
+   diagnosed. Fixed allocation size is not unlimited accumulation capacity.
+
+These follow [Clef §6.2.16](https://clef-lang.com/spec/draft/06-types/#6216-exact-accumulator) and [§6.2.20](https://clef-lang.com/spec/draft/06-types/#6220-rules).
+They support the intended precision experiment by preserving its arithmetic and
+making invalid inputs explicit. They do not prove exact dynamics, automatically
+choose FPGA placement, or turn a domain restriction into collision handling.
 
 ---
 

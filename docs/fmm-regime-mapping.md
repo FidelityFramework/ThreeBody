@@ -9,6 +9,13 @@
 > argues what **not** to do at the singularity. This one argues for the algorithm
 > that puts the singularity in its own box, so the treatment has somewhere to live.
 
+The core ThreeBody demonstration is the controlled posit/quire precision and
+live-reversal experiment. FMM is a proposed large-N extension. There is a material
+model choice still to resolve: the initial experiment constrains 3D Newtonian
+inverse-square gravity to a plane, while §4 below discusses a genuinely 2D
+logarithmic potential. Those are different laws. Shared orchestration is plausible;
+“same force kernel” requires choosing a matching expansion and error contract.
+
 ## 1. Why FMM and not Barnes-Hut
 
 Barnes-Hut is the algorithm everyone reaches for, and for this project it is
@@ -16,11 +23,10 @@ disqualified by a single property: **its error is difficult to bound.**
 
 That is not a performance objection. It is the same objection the softening
 document makes about `+h²`. A simulation whose approximation error cannot be
-bounded can be *shown*, but it cannot be *claimed*. ThreeBody's entire thesis is
-that the framework preserves what other treatments quietly discard, and an
-unbounded approximation in the far field would hand a reviewer the obvious
-rebuttal: *you kept exactness where the camera is pointed and threw it away
-everywhere else.*
+bounded can be *shown*, but it cannot be *claimed*. ThreeBody aims to measure a numerical advantage, so far-field approximation
+error must be accounted for if that claim is extended to a larger simulation.
+Exact accumulation in a near-field kernel does not establish whole-simulation
+accuracy.
 
 FMM (Greengard & Rokhlin, 1987) is O(N) with a **derivable error bound**, and the
 bound has the right shape:
@@ -37,7 +43,7 @@ reputation attached.
 
 > **The framing that matters for this project:** a bounded approximation is a
 > **certificate**. It is the same currency as the interval enclosures and the
-> representation-selection tiers elsewhere in the design — an argument the
+> checked range laws and boundary constraints used in representation selection — an argument the
 > compiler and the reviewer can both check. Barnes-Hut's `θ` is a knob you tune
 > until it looks right. Those are different kinds of claim.
 
@@ -61,36 +67,39 @@ close pairs are precisely what lands in list U. FMM isolates that regime
 *structurally*, as the one place it declines to expand — and hands back a small,
 bounded set of pairs.
 
-That is where the un-softened force law and the Tier-3 seal belong:
+That gives a principled scope for a declared arithmetic boundary:
 
 ```text
-list U  →  force (no h)  →  seal<posit32, Quire>  →  FPGA
+list U → unsoftened force → checked bposit32/quire boundary → FPGA
 ```
 
-The seal now has a **principled scope** rather than a hand-drawn one. It is not
-"seal the close encounters because they look important"; it is "seal list U,
-because list U is by construction the set the approximation refuses to cover."
+This is an architectural path, not source-level `seal` syntax. The current
+numeric-selection spec requires boundary coverage plus exact product and
+partial-sum adequacy before committing quire lowering. List U identifies pairs;
+it does not itself prove a minimum separation, bounded force magnitude, or quire
+capacity. Direct pairwise evaluation still has arithmetic error outside the
+adequate accumulation.
 
 ## 3. One implementation, two demos
 
-This is the practical payoff and the reason to build FMM first rather than as a
-later optimisation.
+This is the intended payoff if the force-model choice is reconciled. The
+controlled N=3 arithmetic experiment can establish the numerical result first;
+FMM need not delay that demonstration.
 
 - **The conservation demo** (three point masses, float vs b-posit/quire) is the
   **N=3 limit of the field demo**: the tree is degenerate, every pair is in list
-  U, and no expansion is ever formed. Same kernel, same seal, same force law.
+  U, and no expansion is ever formed. This can share the direct kernel if the field demo uses the same force law.
 - **The visual demo** (hundreds of thousands of particles) is the same code with a
   populated tree, where lists V/W/X carry the far field.
 
-So the conservation result is not a separate program that happens to share a
-theme — it is the field simulation with the approximation path unused. That is a
-considerably stronger story than two demos side by side, and it means the exact
-kernel is exercised by *both* from day one.
+The desired design makes the N=3 result the field simulation with approximation
+disabled. That shared-kernel claim remains conditional on the model choice above;
+compiler checks and a shared data contract do not equate different force laws.
 
 ## 4. Starting in 2D is the right call, and not only for scope
 
 2D is not merely the cheaper option. It is qualitatively simpler mathematics,
-because the 2D potential is a **complex logarithm** and that collapses several
+for a genuinely 2D Laplace kernel, whose potential is a **complex logarithm** and that collapses several
 awkward steps at once:
 
 - The potential is `log|z − zᵢ|`, the real part of the complex `log(z − zᵢ)`.

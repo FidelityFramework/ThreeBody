@@ -40,9 +40,16 @@ hardware now:
   `Composer/.../RecordPatterns.fs:40–73`).
 - SRTP dispatch over these is in `BasicOps` (`posit-arithmetic.md:246–280`).
 
+The older examples above describe struct containers, not proof of a working
+quire datapath or the intended ThreeBody layout. In particular, the legacy
+32 × uint64 `Quire64` example must not define the current standard: Posit Standard
+2022 uses `16n` quire bits (512 for posit32; 1024 for posit64). ThreeBody intends
+**bposit32, eS=5/rS=6, with an 800-bit quire** (25 × 32-bit words), a separate
+bounded format. See [Clef §6.2.16](https://clef-lang.com/spec/draft/06-types/#6216-exact-accumulator).
+
 A two-field `Interval<posit32> = { lo: Posit32; hi: Posit32 }` is structurally
 *the same lowering pattern* as these. The **Quire is the precedent** — a real,
-multi-field, posit-native numeric struct that already lowers to fabric. (Note:
+multi-field numeric container expressible through existing struct lowering. (Note:
 dual numbers are **not** the precedent. Forward-mode AD carries tangents as
 *coeffects*, design-time, not as a runtime `{primal, tangent}` struct — so the
 "if dual numbers lower, intervals lower" analogy does not hold. The Quire one
@@ -69,30 +76,31 @@ lowering.
 `posit-arithmetic.md:363` currently argues the quire makes valids/ubounds
 *unnecessary*. That is **too broad**, and it is worth correcting in our own docs
 because it papers over exactly the gap that makes a runtime interval worth having.
-The quire eliminates **accumulation error** — the compounding of rounding over a
-long sum of products. It does **not** address two other things:
+The quire removes rounding **during accumulation of represented products** when
+every product is exactly representable and every reachable partial sum fits the
+finite accumulator. Final conversion still rounds. It does not address:
 
-1. **Single-step catastrophic cancellation.** `qᵢ − qⱼ` with `qᵢ ≈ qⱼ` loses
-   significant digits in *one* subtraction. No accumulator helps; the digits are
-   gone before accumulation begins. This is the close-encounter site in the
-   three-body demo and the place the FP64+Kahan control cannot reach either.
-2. **The epistemic unknown.** An ODE step whose true trajectory swept `[3.4, 3.5]`
-   never knew which path it took. That is not an arithmetic error at all; it is
-   missing information, and only carrying the interval makes it honest.
+1. **Errors already present in operands.** Nearly equal represented coordinates
+   may subtract exactly while the small difference exposes large relative error
+   from their earlier rounding. Other subtractions may round too. A later quire
+   does not reconstruct the lost coordinate information; Kahan does not either.
+2. **Trajectory enclosure.** A timestep approximates the continuous evolution.
+   Quire-exact sums do not bound discretization error or establish where the true
+   path lay between evaluations. A validated interval method needs a sound
+   enclosure of that evolution, not just a pair around the computed endpoint.
 
-The clean framing, then, is a **division of labor, not redundancy**:
+The useful division of labor is:
 
-> The **quire** makes accumulation exact, so you never need an interval to *bound*
-> a sum. The **interval** makes the unknown explicit, so you carry what the quire
-> cannot fix — the single cancelling subtraction, and the path you did not
-> observe.
+> The **quire** avoids intermediate accumulation rounding under its adequacy
+> conditions. The **interval method** carries an enclosure of uncertainty,
+> including operand and evolution uncertainty that exact accumulation cannot
+> remove. A sum of uncertain inputs can still need an interval bound.
 
-They compose: a force MAC accumulates in the quire (exact), while the position it
-reads is carried as an interval (honest about the step). One handles the
-*accumulation* axis, the other the *epistemic* axis. The doc should be amended
-from "the quire makes intervals unnecessary" to "the quire removes the
-accumulation motivation for intervals; the single-step and epistemic motivations
-remain, and a runtime interval type addresses those."
+They can compose: a force MAC accumulates suitable endpoint products exactly,
+while outward rounding and validated propagation keep the full result enclosed.
+Sign-dependent endpoint selection, final conversion, and all non-accumulation
+operations retain their enclosure obligations. Neither the quire nor the interval
+container alone certifies the complete dynamics.
 
 ## Where it sits structurally: a runtime witness
 
@@ -118,7 +126,8 @@ everything already in scope, not a replacement for any of it.
 ## What this is *not* (keeping the axes straight)
 
 - **Not reversibility.** The negative-types/reversibility machinery (`Φ⁻¹ = S∘Φ∘S`,
-  live re-computation, the adjoint channel) is a property of the **map**. The
+  live re-computation) concerns a property of the **map**, under its mathematical assumptions. An AD
+  adjoint or negative-channel type does not establish its numerical inverse. The
   interval's unknown-trajectory point is an **epistemic** property of the forward
   step. The corpus correctly keeps these separate, and so must we — a reversible
   step still does not know the path it swept. The two *compose* (reversibility as
@@ -145,7 +154,8 @@ everything already in scope, not a replacement for any of it.
    that returns 0–2 pieces for a denominator straddling zero — the same `1/r²`
    case the no-softening force forces) compiled as the operations *on* the pair,
    given the rounding capability.
-4. **Compose with the quire**: accumulate exactly, carry the operand interval.
+4. **Compose with the quire**: prove product/partial-sum adequacy, accumulate
+   without intermediate rounding, and preserve the operand and result enclosures.
 
 The critical-path item is **directed rounding**, not the type. That is the one
 sentence that turns "hand-wavy in the docs" into a real lowering story.
@@ -155,8 +165,9 @@ sentence that turns "hand-wavy in the docs" into a real lowering story.
 Gustafson's own runtime-interval types from the unum work are the reference point,
 and our docs cite them without defining them, which should be fixed:
 
-- A **valid** is an interval bounded by two posits — the range of possible true
-  values. `Interval<posit>` above *is* a valid, by another name.
+- A **valid** is a posit-based interval construct. A pair of posit endpoints is
+  a candidate container, but endpoint openness, exceptional values, and directed
+  rounding must match the chosen definition before calling it an implementation.
 - A **ubound** is a unum interval guaranteed to contain the true value (a compact
   tagged form).
 

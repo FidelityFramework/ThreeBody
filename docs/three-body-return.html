@@ -1,0 +1,179 @@
+<section id="three-body-return" aria-label="Three-body orbit calculation">
+  <style>
+    #three-body-return {
+      --orbit: var(--viz-series-1, LinkText);
+      --step: var(--viz-series-2, VisitedText);
+      --ink: var(--foreground, CanvasText);
+      --faint: color-mix(in srgb, var(--ink) 21%, transparent);
+      container-type: inline-size;
+      display: grid;
+      gap: 14px;
+      font: var(--font-size-base, 14px)/1.45 system-ui, sans-serif;
+      color: var(--ink);
+    }
+    #three-body-return h3 { margin: 0; font-size: 1.15em; font-weight: 550; }
+    #three-body-return .choices { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+    #three-body-return .choices label { display: grid; gap: 4px; }
+    #three-body-return .scene { display: grid; align-items: center; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+    #three-body-return .diagram { display: block; width: 100%; height: 282px; }
+    #three-body-return dl { display: grid; gap: 9px; margin: 0; font-variant-numeric: tabular-nums; }
+    #three-body-return dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    #three-body-return dd { margin: 0; font-weight: 550; }
+    #three-body-return .verdict { border-top: 1px solid var(--faint); padding-top: 10px; }
+    #three-body-return .key { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9em; }
+    #three-body-return .key span { display: inline-flex; align-items: center; gap: 6px; }
+    #three-body-return .key i { width: 9px; height: 9px; display: inline-block; }
+    #three-body-return .key .circle { border-radius: 50%; border: 2px solid var(--orbit); }
+    #three-body-return .key .square { background: var(--step); }
+    #three-body-return .key .center { background: var(--ink); border-radius: 50%; }
+    @container (max-width: 560px) {
+      #three-body-return .scene { grid-template-columns: 1fr; gap: 14px; }
+      #three-body-return .diagram { height: 244px; }
+    }
+  </style>
+  <h3>Outer bodies after one unit of time</h3>
+  <div class="choices">
+    <label class="form-label">Steps each way
+      <select class="form-select" id="orbit-steps">
+        <option>1</option><option>2</option><option>4</option><option>8</option>
+        <option>16</option><option>32</option><option>64</option>
+      </select>
+    </label>
+    <label class="form-label">Grid divisions per unit
+      <select class="form-select" id="orbit-scale">
+        <option>16</option><option>256</option><option value="1048576" selected>1,048,576</option>
+      </select>
+    </label>
+  </div>
+  <div class="scene">
+    <div>
+      <svg class="diagram" role="img" aria-label="Exact circular arcs and computed positions of the two outer bodies around a stationary center"></svg>
+      <div class="key">
+        <span><i class="circle"></i>Exact orbit</span>
+        <span><i class="square"></i>Lattice steps</span>
+        <span><i class="center"></i>Body 3</span>
+      </div>
+    </div>
+    <dl aria-live="polite" aria-atomic="true">
+      <div><dt>Exact distance</dt><dd>2</dd></div>
+      <div><dt>Computed distance</dt><dd id="orbit-distance"></dd></div>
+      <div><dt>Position error per outer body</dt><dd id="orbit-error"></dd></div>
+      <div class="verdict"><dt>Distance below 2.125?</dt><dd id="orbit-answer"></dd></div>
+      <div><dt>State after reversal</dt><dd id="orbit-return"></dd></div>
+    </dl>
+  </div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('three-body-return')
+  const find = name => root.querySelector('#orbit-' + name)
+  const svg = root.querySelector('svg')
+  const steps = find('steps'), scale = find('scale')
+  const initial = [1n, 0n, 0n, 1n]
+  const flip = ([x,y,u,v]) => [x,y,-u,-v]
+
+  // Round a/sqrt(b) to the nearest integer, ties away from zero.
+  // Compare the squared half-integer boundaries using integers throughout.
+  function rounded(a, b) {
+    if (b <= 0n) throw new RangeError('Singular force')
+    const above = k => 4n*a*a >= (2n*k+1n)**2n*b
+    let lo = 0n, hi = 1n
+    while (above(hi)) hi *= 2n
+    while (lo < hi) {
+      const mid = (lo + hi) / 2n
+      if (above(mid)) lo = mid + 1n
+      else hi = mid
+    }
+    return a < 0n ? -lo : lo
+  }
+
+  // On this symmetric orbit the other outer body is the negative of this
+  // one and the middle body stays at rest. Acceleration is -q / |q|^3.
+  function advance(state, n, s) {
+    let [x,y,u,v] = state
+    function halfKick() {
+      const b = (2n*n)**2n * (x*x + y*y)**3n
+      u -= rounded(x*s**3n, b)
+      v -= rounded(y*s**3n, b)
+    }
+    halfKick()
+    x += rounded(u, n*n)
+    y += rounded(v, n*n)
+    halfKick()
+    return [x,y,u,v]
+  }
+
+  function draw(points) {
+    const w = svg.clientWidth, h = svg.clientHeight
+    if (!w || !h) return
+    const r = Math.min(w/2-32, (h/2-16)/Math.max(1,...points.map(p => Math.abs(p[1]))))
+    svg.setAttribute('viewBox', [0,0,w,h].join(' '))
+    svg.replaceChildren()
+    function mark(tag, attributes, label) {
+      const node = document.createElementNS(svg.namespaceURI, tag)
+      for (const [key,value] of Object.entries(attributes)) node.setAttribute(key, value)
+      if (label) node.textContent = label
+      svg.append(node)
+    }
+    const path = (d, stroke, width, dash='none') =>
+      mark('path', {d, fill:'none', stroke, 'stroke-width':width, 'stroke-dasharray':dash})
+    const X = x => w/2+r*x, Y = y => h/2-r*y
+    const loc = (x,y) => X(x)+','+Y(y)
+    mark('circle', {cx:X(0),cy:Y(0),r,stroke:'var(--faint)',fill:'none'})
+    path('M'+loc(-1,0)+' L'+loc(1,0),'var(--faint)',1,'3 4')
+    const [x,y] = points.at(-1)
+    path('M'+loc(-x,-y)+' L'+loc(x,y),'var(--step)',1,'4 4')
+    mark('circle', {cx:X(0),cy:Y(0),r:5,fill:'var(--ink)'})
+    for (const sign of [-1,1]) {
+      const a = sign*Math.cos(1), b = sign*Math.sin(1)
+      path('M'+loc(sign,0)+' A'+r+','+r+' 0 0 0 '+loc(a,b),'var(--orbit)',2.8)
+      mark('circle', {cx:X(a),cy:Y(b),r:8,fill:'none',stroke:'var(--orbit)','stroke-width':2})
+      path('M'+points.map(([i,j]) => loc(sign*i,sign*j)).join(' L'),'var(--step)',1.6)
+      for (const [i,j] of points.slice(1,-1)) {
+        mark('circle', {cx:X(sign*i),cy:Y(sign*j),r:1.8,fill:'var(--step)'})
+      }
+      mark('rect', {x:X(sign*x)-4,y:Y(sign*y)-4,width:8,height:8,fill:'var(--step)'})
+      mark('text', {x:X(sign)+sign*17,y:Y(0)+4,fill:'var(--ink)','text-anchor':'middle','font-size':12}, sign<0?'1':'2')
+    }
+  }
+
+  let trail
+  function update() {
+    const n = BigInt(steps.value), s = BigInt(scale.value)
+    const start = initial.map(i => i*s)
+    const pos = ([x,y]) => [Number(x)/Number(s), Number(y)/Number(s)]
+    let state = start
+    trail = [pos(start)]
+    for (let i=0n; i<n; i++) {
+      state = advance(state,n,s)
+      trail.push(pos(state))
+    }
+    const [x,y] = state, [a,b] = pos(state)
+    find('distance').textContent = (2*Math.hypot(a,b)).toFixed(6)
+    find('error').textContent = Math.hypot(a-Math.cos(1),b-Math.sin(1)).toFixed(6)
+    const gap = 256n*(x*x+y*y)-289n*s*s
+    find('answer').textContent = gap < 0n ? 'Yes · correct' : gap > 0n ? 'No · wrong' : 'Equal · wrong'
+    state = flip(state)
+    for (let i=0n; i<n; i++) state = advance(state,n,s)
+    const exact = flip(state).every((v,i) => v === start[i])
+    find('return').textContent = exact ? 'Exact' : 'Mismatch'
+    draw(trail)
+  }
+  function loadState(saved) {
+    const {count,resolution} = saved?.modelContent ?? {}
+    steps.value = Array.from(steps.options).some(o => o.value === count) ? count : '1'
+    scale.value = Array.from(scale.options).some(o => o.value === resolution) ? resolution : '1048576'
+    update()
+  }
+  root.addEventListener('change', () => {
+    update()
+    window.openai?.setWidgetState?.({modelContent:{count:steps.value,resolution:scale.value}}).catch(() => {})
+  })
+  window.addEventListener('openai:set_globals', event => {
+    const globals = event.detail?.globals
+    if (globals && 'widgetState' in globals) loadState(globals.widgetState)
+  })
+  loadState(window.openai?.widgetState)
+  new ResizeObserver(() => draw(trail)).observe(svg)
+})()
+</script>
