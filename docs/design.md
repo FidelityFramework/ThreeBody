@@ -125,6 +125,6 @@ Alex emits MLIR ->
 ## Related Projects
 
 - **Composer**: Compiler (Alex middle-end, MLIR backends)
-- **Fidelity.Platform**: Display, Console, Compute, Perf subsystems
+- **Platform**: Display, Console, Compute, Perf subsystems
 - **BAREWire**: IPC/memory/wire data-contract glue connecting actors and the FPGA sidecar
 - **Warhol**: Three-target predecessor (CPU/GPU/NPU, no FPGA)
