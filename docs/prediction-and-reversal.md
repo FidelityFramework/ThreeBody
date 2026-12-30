@@ -106,7 +106,7 @@ These are proposed checks for the three repositories. The links establish design
 | Repository | What to check with the same eight inputs |
 | --- | --- |
 | [Clef](https://forge.spkez.dev/FidelityFramework/clef/pulls/229) | At [Baker settlement](https://forge.spkez.dev/FidelityFramework/clef/wiki/fidelity-Baker_Saturation_Architecture), constrain the three roles together. Change one known sign and check that the previously inferred sign is reconsidered. |
-| [Fidelity.PSG](https://forge.spkez.dev/FidelityFramework/Fidelity.PSG/pulls/44) | Preserve the relation, port order, occurrence identities and premises in the graph contract. On a round trip, compare all eight outcomes. Deliberately replacing the relation with its three binary projections must make the test fail. |
+| [PHG](https://forge.brdpt.dev/FidelityFramework/PHG/pulls/44) | Preserve the relation, port order, occurrence identities and premises in the graph contract. On a round trip, compare all eight outcomes. Deliberately replacing the relation with its three binary projections must make the test fail. |
 | [Composer](https://forge.spkez.dev/FidelityFramework/Composer/pulls/218) | At the [realization boundary](https://forge.spkez.dev/FidelityFramework/Composer/wiki/Negative_Fractional_Types_Architecture), check that the executed quaternion product has the same order. Swap the factors to test the check. A physically equivalent sign flip of both lifted values must still fail a raw pairing indexed by the original tuple. |
 
 ## Where negative and fractional types enter
